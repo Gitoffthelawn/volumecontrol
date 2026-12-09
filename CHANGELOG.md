@@ -1,6 +1,15 @@
 # Changelog
 
-## Post-V6.23 — Music normalizer section-response fix (unreleased)
+## V7.1 — Opt-in true-peak AudioWorklet limiter (October 2026)
+
+- Exposed the experimental true-peak limiter as an explicit opt-in setting; it remains disabled by default and applies only to the isolated compatibility audio route.
+- Route through the AudioWorklet only after the module and processor initialize successfully. If module loading, processor creation, or runtime processing fails, mark the experiment failed and recover through the existing compressor-protected route rather than leaving the route disconnected or sending boosted audio unprotected.
+- Keep the MAIN-world/page-managed route on the existing compressor path; the experimental limiter is not advertised as globally active or as certified BS.1770 true-peak protection.
+- Preserve the existing lookahead DSP and regression tests for opt-in defaults, AudioWorklet routing, ceiling updates, and failure fallback.
+
+## V7.0 — First stable release with audio normalization (October 2026)
+
+**Release status:** V7.0 is the first non-prerelease published build to include audio-normalization functionality. Normalization was developed and refined in earlier prerelease builds; the V6.16–V6.23 notes below describe that development history, not earlier stable releases with normalization.
 
 - Changed Music-mode RMS tracking from multi-second lag to a 350 ms attack for louder sections and a 900 ms release for quieter sections, while keeping positive automatic boost gradual.
 - Made the peak-headroom rule explicitly limit positive boost only; the peak envelope cannot independently request negative gain.
@@ -8,7 +17,7 @@
 - Added per-route, debug-mode diagnostics at approximately 100 ms intervals for input RMS, input sample peak, peak envelope, desired gain, and applied gain in both the MAIN-world and isolated fallback controllers.
 - Added regression coverage for peak independence, quiet-section recovery, diagnostic fields, and preserving attenuation during warm-up and silence.
 
-This changelog summarizes the changes from **V6.16 through V6.23**. Individual commits provide implementation detail.
+This changelog summarizes the first stable release containing normalization (V7.0), plus the prerelease development history from **V6.16 through V6.23**. Those earlier entries document prerelease work and should not be read as stable published releases containing normalization. Individual commits provide implementation detail.
 
 ## V6.16–V6.23 — Changes through October 2026
 

@@ -1,8 +1,11 @@
+**Homepage & live demo:** https://chaython.github.io/volumecontrol/ | [Statistics dashboard](https://chaython.github.io/volumecontrol/stats.html)
+
 ***
 
 <p align="center">
-<a href="https://addons.mozilla.org/en-US/firefox/addon/volume-control-boost-volume/"><img src="https://user-images.githubusercontent.com/585534/107280546-7b9b2a00-6a26-11eb-8f9f-f95932f4bfec.png" alt="Get Volume Control for Firefox"></a>
-<a href="https://microsoftedge.microsoft.com/addons/detail/ipbghdjdmefdioebhaneohmkidjakfbc"><img src="https://user-images.githubusercontent.com/585534/107280673-a5ece780-6a26-11eb-9cc7-9fa9f9f81180.png" alt="Get Volume Control for Microsoft Edge"></a>
+<a href="https://addons.mozilla.org/en-US/firefox/addon/volume-control-boost-volume/"><img src="https://raw.githubusercontent.com/Chaython/volumecontrol/master/docs/FireFox.svg" alt="Get Volume Control for Firefox"></a>
+<a href="https://microsoftedge.microsoft.com/addons/detail/ipbghdjdmefdioebhaneohmkidjakfbc"><img src="https://raw.githubusercontent.com/Chaython/volumecontrol/master/docs/MSFT.svg" alt="Get Volume Control for Microsoft Edge"></a>
+<a href="https://chaython.github.io/volumecontrol/tampermonkey/volume-control.user.js"><img src="https://raw.githubusercontent.com/Chaython/volumecontrol/master/docs/USERJS.svg" alt="Install Volume Control userscript"></a>
 </p>
 
 ***
@@ -29,15 +32,19 @@
 > [!NOTE]
 > Volume Control supports HTML5 audio/video, not Flash. Browser-protected pages such as `chrome://` and extension pages cannot be controlled.
 
+## 🧩 Tampermonkey (userscript) edition
+
+No store, no extension install — the complete engine as a single userscript. It embeds the extension's real `page-audio-hook.js` **verbatim** and injects it exactly the way the extension does, then adds a draggable floating button with the same badge semantics, the full popup (slider, normalizer with live peak meter and gain, mono, mute, dark mode), per-site memory, and the same hotkeys (`Alt+Shift+↑/↓` volume, `Alt+Shift+0` reset, `Alt+Shift+M` mono, `Alt+Shift+U` mute, `Alt+Shift+P` popup). The popup shows the same restriction verdicts and notes as the extension (DRM-protected, cross-origin, forced-native fallback), the GUI follows the page into fullscreen and survives players that rebuild their DOM, a CSP-proof fallback keeps the engine working on strict sites, and setting changes propagate live across tabs.
+
+**Install:** [volume-control.user.js](https://chaython.github.io/volumecontrol/tampermonkey/volume-control.user.js) · [from the repo (`tampermonkey/`)](https://raw.githubusercontent.com/Chaython/volumecontrol/master/tampermonkey/volume-control.user.js) · attached to every [GitHub release](https://github.com/Chaython/volumecontrol/releases) and to every [daily prerelease](https://github.com/Chaython/volumecontrol/releases)
+
+The popup's **Settings** button opens the userscript's Advanced view, which mirrors the extension's options page: the complete normalizer configuration (style, target loudness, max auto boost, compressor threshold, response speed), **site access lists** with blacklist/whitelist mode and the same domain, subdomain, and path scoping as the extension, **debug overrides** (highlight hooked media, force DRM/CORS capture, HTML media route) with global defaults and per-site overrides, remembered-settings management (rename and remove saved profiles), keyboard shortcuts, and a reset-all. Remembered profiles support path/query scoping with the extension's match ranking, and the per-site Normalize preference persists independently of Remember.
+
+Sources live in the [`tampermonkey/`](tampermonkey/) folder at the repository root. The [Publish workflow](.github/workflows/publish.yml) rebuilds the script on every release and attaches it to the release assets, the [Daily prerelease workflow](.github/workflows/daily-prerelease.yml) builds and validates a fresh copy for every prerelease, and the website workflow keeps the served copy in sync with the current engine. The browser extension remains the recommended install (options page, native toolbar integration, store auto-updates) — the userscript is the zero-install alternative.
+
 ## 📈 Live usage & repository statistics
 
-[![Volume Control live statistics](docs/stats.svg?v=1792889129700)](docs/stats.html)
-
-The SVG card is refreshed daily by GitHub Actions when the workflow is running. The [interactive HTML dashboard](https://chaython.github.io/volumecontrol/stats.html) shows Firefox average daily users and weekly downloads, GitHub views/clones (14-day window), stars, and referrers where available. GitHub README pages can display the generated SVG but cannot execute an interactive HTML/JavaScript widget inline; its source is in [`docs/stats.html`](docs/stats.html).
-
-- **GitHub traffic:** configure the repository Actions secret `GH_TRAFFIC_TOKEN` with a fine-grained token that has **Administration: read** permission for this repository. Without it, GitHub's private traffic endpoints remain unavailable; public star/fork counts still work.
-- **Chrome Web Store:** the supported public API does not expose publisher analytics. Weekly users must be viewed in the [Chrome Web Store developer dashboard](https://chrome.google.com/webstore/devconsole/); the widget deliberately marks this metric unavailable rather than inventing a number.
-- **Interactive page hosting:** the repository currently has Pages disabled. Enable **Settings → Pages → Build and deployment → GitHub Actions** once; the guarded deployment workflow will then publish the dashboard and subsequent statistics refreshes automatically. Until then, the HTML source is committed but the hosted dashboard link is not live.
+[![Volume Control live statistics](docs/stats.svg?v=1796762232645)](https://chaython.github.io/volumecontrol/stats.html)
 
 
 <details>
@@ -258,15 +265,17 @@ helpers, and build errors. Run it through `npm test` or directly with
 
 ## ⌨️ Hotkeys
 
-- `Alt+Shift+Up`: Increase volume by 1 dB.
-- `Alt+Shift+Down`: Decrease volume by 1 dB.
-- `Alt+Shift+0`: Reset volume to 0 dB.
-- `Alt+Shift+M`: Toggle mono audio.
-- `Unassigned due to 4 hotkey limit, edit in firefox/chrome settings [chrome://extensions/shortcuts]`: Activate the extension.
-- `Unassigned due to 4 hotkey limit, edit in firefox/chrome settings [chrome://extensions/shortcuts]`: Toggle mute.
+| Shortcut | Action |
+|---|---|
+| `Alt+Shift+Up` | Increase volume by 1 dB |
+| `Alt+Shift+Down` | Decrease volume by 1 dB |
+| `Alt+Shift+0` | Reset volume to 0 dB |
+| `Alt+Shift+M` | Toggle mono audio |
+| Unassigned by default | Activate the extension |
+| Unassigned by default | Toggle mute |
 
-Browser shortcut settings can be used to remap or disable these defaults.
-Pin the extension icon to the toolbar to see native badge feedback while adjusting volume.
+You can assign or change shortcuts in your browser's extension shortcut settings ([Chrome](chrome://extensions/shortcuts); Firefox: open **Manage Extension Shortcuts**). Pin the extension icon to the toolbar to see native badge feedback while adjusting volume.
+
 
 ## 🔒 Privacy Policy
 
@@ -294,17 +303,82 @@ AMO/Chrome Web Store review note: the broad host access, early `document_start` 
 <img width="472" height="182" alt="firefox_6Jn4rh739p" src="https://github.com/user-attachments/assets/f368b636-ac39-4e23-b929-c6f29b34b8b9" />
 
 
+
+## 🛠️ Technicals
+
+<details>
+<summary>Architecture, audio pipeline, and implementation notes</summary>
+
+### Architecture
+
+Volume Control is a browser extension built around separate execution contexts:
+
+| Component | Responsibility |
+|---|---|
+| `page-audio-hook.js` | Runs in the page's **MAIN world** to observe media and WebAudio connections and apply gain where routing is supported. |
+| `cs.js` | Runs in the **ISOLATED world** to handle extension APIs, settings, restriction state, and messaging between the popup and page hook. |
+| `background.js` | Handles extension-wide hotkeys, badge feedback, and serialized settings updates. |
+| `popup.js` / `popup.html` | Provides per-tab volume, mute, mono, Normalize, and status controls. |
+| `options.js` / `options.html` | Manages global normalization defaults, site exclusions, remembered sites, and diagnostics settings. |
+| `shared.js` | Shared helpers for decibels, URL/domain matching, messaging, and error handling. |
+
+The MAIN/ISOLATED split is intentional: page-prototype interception must run in the page's JavaScript realm, while extension storage and runtime APIs belong in the isolated extension context. The contexts communicate through a message bridge.
+
+### Audio processing
+
+For routable media, the general signal path is:
+
+```text
+Media source → input analyser → manual × automatic gain → optional mono
+             → safety compressor when needed → output analyser → speakers
+```
+
+Input analysis occurs before the extension's gain, so lowering the manual slider does not cause Normalize to compensate by increasing automatic gain. The output meter reports sampled post-processor sample peaks, not LUFS or inter-sample true peaks. The compressor is not a guaranteed brick-wall limiter.
+
+Browser restrictions affect which path is available. Chromium DRM and cross-origin media without suitable CORS access use native attenuation/mute fallback; Firefox supports WebAudio routing for DRM audio under the conditions described in [Restricted Media](#restricted-media-drm--cross-origin). See [normalization and signal flow](#normalization-manual-volume--peak-meter) and [known limitations](#known-limitations) for details.
+
+### Build and test
+
+Requirements: **Node.js 18+** and **PowerShell**.
+
+```powershell
+npm ci
+npm test
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build.ps1
+```
+
+The build creates separate Firefox and Chromium packages under `dist/`, using the browser-appropriate manifest and icon assets. Regression tests cover shared helpers and build/minification behavior; CI additionally runs browser audio-hook smoke tests against packaged builds. Test fixtures under `scripts/fixtures/` are test inputs, not extension payload.
+
+</details>
+
 # 📝 Changelog
 
-## 🚀 Changes since V6.16 (through V6.23)
+<details>
+<summary>📝 View complete changelog (Versions 6.0–7.0)</summary>
 
-**Post-6.23 updates on `master`:** opt-in Normalize per site/path and a separately controlled global default; collapsible popup meter/Options controls; pre-fader source analysis independent of the slider; noise-floor gate, peak-aware automatic boost headroom and faster gain reduction; sampled output peak meter; and CPU-saving compressor/timer bypasses while disabled. See [signal flow](#signal-flow) and [limitations](#unsupported-media-and-practical-limits).
+## 🚀 Changes since V6.16 (through V7.0)
 
-These updates improve Firefox media compatibility, restore volume after track changes, add path-based site exclusions and per-site debug profiles, and harden release-build minification. See the [full source comparison](https://github.com/Chaython/volumecontrol/compare/V6.11...master).
+**V7.0 is the first stable, non-prerelease published build with audio normalization.** Normalization was developed in earlier prerelease builds; V7.0 is its first stable release. It responds faster when music gets louder, recovers smoothly when it gets quieter, and prevents peak-headroom logic from forcing unnecessary negative gain. Debug mode also exposes per-route RMS/peak/gain diagnostics. See [signal flow](#signal-flow) and [limitations](#unsupported-media-and-practical-limits).
+
+These updates improve Firefox media compatibility, restore volume after track changes, add path-based site exclusions and per-site debug profiles, harden release-build minification, and refine automatic loudness response. See the [full source comparison](https://github.com/Chaython/volumecontrol/compare/V6.11...master).
 
 ---
 
 <details open>
+<summary>🚀 Version 7.0 — Patch Notes</summary>
+
+- **Improve Music-mode section response:** RMS tracking now reacts to louder sections with a 350 ms attack and follows quieter sections with a 900 ms release, reducing the lag between the music and automatic gain.
+- **Keep peak headroom from over-attenuating:** the peak envelope limits positive automatic boost only; it cannot independently demand negative gain.
+- **Recover smoothly from attenuation:** after the 2.5-second warm-up, existing attenuation returns toward unity more quickly while preserving protection across dramatic pauses and immediately shedding unsafe positive boost after a fresh peak.
+- **Add focused normalization diagnostics:** debug mode reports input RMS, input sample peak, peak envelope, desired gain, and applied gain per route at approximately 100 ms intervals in both the MAIN-world and isolated fallback controllers.
+- **Expand regression coverage:** add tests for peak independence, quiet-section recovery, diagnostic fields, and attenuation behavior during warm-up and silence.
+- **First stable normalization release:** V7.0 is the first non-prerelease published build to include normalization; earlier V6.16–V6.23 entries describe prerelease development.
+
+</details>
+
+---
+
+<details>
 <summary>✨ Version 6.23 — Patch Notes</summary>
 
 - **Capture WebRTC/MediaStream call audio:** media assigned through `HTMLMediaElement.srcObject` is now claimed immediately, including streams whose audio tracks are added later. This covers call paths used by sites such as Snapchat Web that do not use a normal URL-backed media source.
@@ -555,6 +629,8 @@ The 6.15–6.20 line covers exclusion UX, build hardening, debug routing control
 
 ---
 
+</details>
+
 <details>
 <summary>📁 Complete file reference</summary>
 
@@ -651,6 +727,21 @@ This is the minimum possible file count given the WebExtension API's security co
 
 </details>
 
+<details>
+<summary>🔧 Audio-context ownership and DRM source transitions</summary>
+
+A reused media element's DRM marker is discarded only when a different, nonempty media source is observed **and no EME MediaKeys remain attached**. Attached keys, unreadable DRM state, and source-less transitions retain the conservative capture guard. Page-created AudioContexts are never suspended merely because tracked output connections disappear; only the extension's own idle media AudioContext is suspended to release the audio device.
+
+</details>
+
+<details>
+<summary>✅ CI coverage and release checks</summary>
+
+The streaming-site workflow requires four decoded-media checks to pass before reporting success: downloaded MP3, downloaded MP4, simultaneous MP3+MP4 (including a finite normalization peak), and a reused-element MP4 playlist transition. Public websites, including YouTube, remain separately reported as **inconclusive** when headless playback is blocked; a successful navigation is not evidence that audible output was verified. Each run publishes a GitHub Actions step summary. The daily prerelease job installs and exercises both packaged extensions, builds and validates the Tampermonkey userscript (version, placeholders, embedded engine, syntax), and attaches all three to the prerelease, and streaming checks also run on packaging, manifest, and popup/options UI changes.
+
+</details>
+
+
 ## 🧰 Build and release packages
 
 Install the pinned build tools and run the regression suite before packaging:
@@ -666,40 +757,16 @@ Create Firefox and Chrome zip packages:
 .\scripts\build.ps1
 ```
 
-The script writes clean packages to `dist/`, using `ico.svg` for Firefox and `chrome.png` for Chrome. Release copies are minified with **Terser 5.51.2** for JavaScript, **clean-css 5.3.3** for CSS, and **html-minifier-terser 7.2.0** for HTML. The source files are never rewritten by the build, and the bundled zips exclude repo files and `README.md`. `.github/workflows/ci.yml` runs regression tests, builds first, and then runs the real Chromium and Firefox audio-hook smoke tests against the actual minified files in `dist/chrome` and `dist/firefox`. Downloadable packages are published by the daily prerelease workflow when releasable code changes are detected.
+The script writes clean packages to `dist/`, using `ico.svg` for Firefox and `chrome.png` for Chrome. Release copies are minified with **Terser 5.51.2** for JavaScript, **clean-css 5.3.3** for CSS, and **html-minifier-terser 7.2.0** for HTML. The source files are never rewritten by the build, and the bundled zips exclude repo files and `README.md`. `.github/workflows/ci.yml` runs regression tests, builds first, and then runs the real Chromium and Firefox audio-hook smoke tests against the actual minified files in `dist/chrome` and `dist/firefox`. The Tampermonkey userscript is rebuilt with `node scripts/build-userscript.mjs` (no extra dependencies). Downloadable packages — both browser ZIPs plus the Tampermonkey userscript and a combined `SHA256SUMS.txt` — are published by the daily prerelease workflow when releasable code changes are detected.
 
-### Stable Firefox / AMO publishing
+### Browser releases
 
-Publishing a **non-prerelease GitHub Release** runs `.github/workflows/publish-firefox.yml`. The workflow checks out the exact stable tag, reruns regression tests, rebuilds the extension, extracts the generated Firefox ZIP, runs both hook-level and temporary-installed-addon smoke tests against that extracted release artifact, creates a readable source archive for Mozilla review, validates the upload with AMO's v5 API, and submits the listed version with the **ISC** license.
+Stable releases are published on GitHub. Download the package for your browser from the [latest stable release](https://github.com/Chaython/volumecontrol/releases/latest). Firefox and Chromium packages use their respective browser-specific assets and manifests.
 
-Configure these repository Actions secrets before publishing a stable release:
-
-- `AMO_JWT_ISSUER` — the AMO API key/issuer.
-- `AMO_JWT_SECRET` — the matching AMO API secret.
-
-If the secrets are absent, the workflow still verifies the release build but skips the AMO submission instead of failing the release. Manual **workflow_dispatch** runs require an exact stable tag such as `V6.23` and default to **validation only**; `publish=true` must be selected explicitly to submit to AMO. Before uploading, the workflow checks authenticated AMO version history so a version already public, pending review, or otherwise already present is not submitted again.
+A **rolling release** is also published as a daily prerelease when releasable code changes are detected — extension changes, the Tampermonkey userscript, and the userscript's embedded sources all count as releasable. For the newest development build, see the [GitHub releases page](https://github.com/Chaython/volumecontrol/releases) and choose the latest prerelease; Tampermonkey users can install the prerelease's `volume-control.user.js` directly over an existing install.
 
 ***
 
-Other Useful Extensions: 
-https://github.com/Chaython/TogglePIP (Allow a site to run PIP consistently with an [Left Alt]+[P] toggle.)
-https://github.com/Chaython/NTP (A NTP extension that offers custom shapes, colors, search providers....)
-
-***
-
-<details>
-<summary>🔧 Audio-context ownership and DRM source transitions</summary>
-
-A reused media element's DRM marker is discarded only when a different, nonempty media source is observed **and no EME MediaKeys remain attached**. Attached keys, unreadable DRM state, and source-less transitions retain the conservative capture guard. Page-created AudioContexts are never suspended merely because tracked output connections disappear; only the extension's own idle media AudioContext is suspended to release the audio device.
-
-</details>
-
-<details>
-<summary>✅ CI coverage and release checks</summary>
-
-The streaming-site workflow requires four decoded-media checks to pass before reporting success: downloaded MP3, downloaded MP4, simultaneous MP3+MP4 (including a finite normalization peak), and a reused-element MP4 playlist transition. Public websites, including YouTube, remain separately reported as **inconclusive** when headless playback is blocked; a successful navigation is not evidence that audible output was verified. Each run publishes a GitHub Actions step summary. The daily prerelease job installs and exercises both packaged extensions before publishing, and streaming checks also run on packaging, manifest, and popup/options UI changes.
-
-</details>
 
 <!-- chaython-funding:start -->
 ## Support development

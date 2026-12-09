@@ -507,3 +507,4 @@ input:checked + .slider:before { transform: translateX(16px); }
 .normalizer-panel.is-unavailable .normalizer-note {
     opacity: 1;
 }
+

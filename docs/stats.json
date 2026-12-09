@@ -1,194 +1,199 @@
 {
-  "schemaVersion": 1,
-  "generatedAt": "2026-10-25T00:45:29.700Z",
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-08T20:37:12.645Z",
   "repository": "Chaython/volumecontrol",
   "firefox": {
     "status": "available",
     "addonName": {
       "en-CA": "Volume Control [Boost volume]"
     },
-    "averageDailyUsers": 75798,
-    "weeklyDownloads": 3476,
-    "rating": 3.8263,
+    "averageDailyUsers": 81409,
+    "weeklyDownloads": 3032,
+    "rating": 3.8349,
     "url": "https://addons.mozilla.org/en-US/firefox/addon/volume-control-boost-volume/"
   },
-  "chrome": {
-    "status": "not_available_via_public_api",
-    "weeklyUsers": null,
-    "message": "The supported Chrome Web Store API manages listings and publishing; it does not expose publisher analytics. No public stats API is available for weekly users.",
-    "dashboardUrl": "https://chrome.google.com/webstore/devconsole/"
+  "edge": {
+    "status": "available",
+    "extensionId": "ipbghdjdmefdioebhaneohmkidjakfbc",
+    "url": "https://microsoftedge.microsoft.com/addons/detail/ipbghdjdmefdioebhaneohmkidjakfbc",
+    "activeInstallCount": 718,
+    "rating": 4,
+    "ratingCount": 4,
+    "version": "7.0",
+    "lastUpdated": 1792902607.092414,
+    "message": "Public listing metadata only; weekly users, daily installs, and impressions require Partner Center analytics."
   },
   "github": {
     "status": "available",
-    "stars": 99,
-    "forks": 16,
+    "stars": 106,
+    "forks": 17,
     "watchers": 3,
     "url": "https://github.com/Chaython/volumecontrol",
     "traffic": {
       "status": "available",
       "views": [
         {
-          "timestamp": "2026-10-10T00:00:00Z",
-          "count": 2,
-          "uniques": 1
-        },
-        {
-          "timestamp": "2026-10-11T00:00:00Z",
-          "count": 8,
-          "uniques": 6
-        },
-        {
-          "timestamp": "2026-10-12T00:00:00Z",
-          "count": 11,
+          "timestamp": "2026-11-24T00:00:00Z",
+          "count": 10,
           "uniques": 7
         },
         {
-          "timestamp": "2026-10-13T00:00:00Z",
+          "timestamp": "2026-11-25T00:00:00Z",
+          "count": 5,
+          "uniques": 4
+        },
+        {
+          "timestamp": "2026-11-26T00:00:00Z",
+          "count": 7,
+          "uniques": 3
+        },
+        {
+          "timestamp": "2026-11-27T00:00:00Z",
+          "count": 7,
+          "uniques": 2
+        },
+        {
+          "timestamp": "2026-11-28T00:00:00Z",
           "count": 1,
           "uniques": 1
         },
         {
-          "timestamp": "2026-10-14T00:00:00Z",
+          "timestamp": "2026-11-29T00:00:00Z",
+          "count": 19,
+          "uniques": 9
+        },
+        {
+          "timestamp": "2026-11-30T00:00:00Z",
           "count": 4,
           "uniques": 3
         },
         {
-          "timestamp": "2026-10-15T00:00:00Z",
-          "count": 1,
-          "uniques": 1
-        },
-        {
-          "timestamp": "2026-10-16T00:00:00Z",
-          "count": 25,
+          "timestamp": "2026-12-01T00:00:00Z",
+          "count": 11,
           "uniques": 8
         },
         {
-          "timestamp": "2026-10-17T00:00:00Z",
+          "timestamp": "2026-12-02T00:00:00Z",
+          "count": 11,
+          "uniques": 8
+        },
+        {
+          "timestamp": "2026-12-03T00:00:00Z",
+          "count": 6,
+          "uniques": 6
+        },
+        {
+          "timestamp": "2026-12-04T00:00:00Z",
+          "count": 4,
+          "uniques": 4
+        },
+        {
+          "timestamp": "2026-12-05T00:00:00Z",
+          "count": 15,
+          "uniques": 7
+        },
+        {
+          "timestamp": "2026-12-06T00:00:00Z",
+          "count": 9,
+          "uniques": 5
+        },
+        {
+          "timestamp": "2026-12-07T00:00:00Z",
+          "count": 3,
+          "uniques": 2
+        }
+      ],
+      "totalViews": 112,
+      "uniqueVisitors": 67,
+      "clones": [
+        {
+          "timestamp": "2026-11-24T00:00:00Z",
+          "count": 21,
+          "uniques": 13
+        },
+        {
+          "timestamp": "2026-11-25T00:00:00Z",
+          "count": 15,
+          "uniques": 12
+        },
+        {
+          "timestamp": "2026-11-26T00:00:00Z",
+          "count": 17,
+          "uniques": 9
+        },
+        {
+          "timestamp": "2026-11-27T00:00:00Z",
+          "count": 31,
+          "uniques": 20
+        },
+        {
+          "timestamp": "2026-11-28T00:00:00Z",
+          "count": 44,
+          "uniques": 24
+        },
+        {
+          "timestamp": "2026-11-29T00:00:00Z",
           "count": 7,
           "uniques": 5
         },
         {
-          "timestamp": "2026-10-18T00:00:00Z",
-          "count": 1,
-          "uniques": 1
-        },
-        {
-          "timestamp": "2026-10-19T00:00:00Z",
-          "count": 5,
-          "uniques": 2
-        },
-        {
-          "timestamp": "2026-10-20T00:00:00Z",
-          "count": 4,
-          "uniques": 3
-        },
-        {
-          "timestamp": "2026-10-21T00:00:00Z",
-          "count": 0,
-          "uniques": 0
-        },
-        {
-          "timestamp": "2026-10-22T00:00:00Z",
-          "count": 6,
-          "uniques": 4
-        },
-        {
-          "timestamp": "2026-10-23T00:00:00Z",
-          "count": 2,
-          "uniques": 2
-        }
-      ],
-      "totalViews": 77,
-      "uniqueVisitors": 44,
-      "clones": [
-        {
-          "timestamp": "2026-10-10T00:00:00Z",
-          "count": 476,
-          "uniques": 342
-        },
-        {
-          "timestamp": "2026-10-11T00:00:00Z",
-          "count": 411,
-          "uniques": 249
-        },
-        {
-          "timestamp": "2026-10-12T00:00:00Z",
-          "count": 246,
-          "uniques": 136
-        },
-        {
-          "timestamp": "2026-10-13T00:00:00Z",
-          "count": 624,
-          "uniques": 378
-        },
-        {
-          "timestamp": "2026-10-14T00:00:00Z",
-          "count": 65,
-          "uniques": 28
-        },
-        {
-          "timestamp": "2026-10-15T00:00:00Z",
-          "count": 308,
-          "uniques": 175
-        },
-        {
-          "timestamp": "2026-10-16T00:00:00Z",
-          "count": 105,
-          "uniques": 48
-        },
-        {
-          "timestamp": "2026-10-17T00:00:00Z",
-          "count": 142,
-          "uniques": 58
-        },
-        {
-          "timestamp": "2026-10-18T00:00:00Z",
+          "timestamp": "2026-11-30T00:00:00Z",
           "count": 10,
-          "uniques": 7
-        },
-        {
-          "timestamp": "2026-10-19T00:00:00Z",
-          "count": 3,
-          "uniques": 3
-        },
-        {
-          "timestamp": "2026-10-20T00:00:00Z",
-          "count": 7,
           "uniques": 6
         },
         {
-          "timestamp": "2026-10-21T00:00:00Z",
+          "timestamp": "2026-12-01T00:00:00Z",
+          "count": 16,
+          "uniques": 10
+        },
+        {
+          "timestamp": "2026-12-02T00:00:00Z",
           "count": 8,
-          "uniques": 7
+          "uniques": 6
         },
         {
-          "timestamp": "2026-10-22T00:00:00Z",
+          "timestamp": "2026-12-03T00:00:00Z",
+          "count": 8,
+          "uniques": 6
+        },
+        {
+          "timestamp": "2026-12-04T00:00:00Z",
+          "count": 7,
+          "uniques": 5
+        },
+        {
+          "timestamp": "2026-12-05T00:00:00Z",
           "count": 5,
-          "uniques": 4
+          "uniques": 5
         },
         {
-          "timestamp": "2026-10-23T00:00:00Z",
-          "count": 4,
-          "uniques": 4
+          "timestamp": "2026-12-06T00:00:00Z",
+          "count": 26,
+          "uniques": 17
+        },
+        {
+          "timestamp": "2026-12-07T00:00:00Z",
+          "count": 15,
+          "uniques": 10
         }
       ],
-      "totalClones": 2414,
-      "uniqueCloners": 1236,
+      "totalClones": 230,
+      "uniqueCloners": 128,
       "referrers": [
         {
           "referrer": "Google",
-          "count": 10,
-          "uniques": 7
+          "count": 27,
+          "uniques": 22
         },
         {
           "referrer": "prod.outgoing.prod.webservices.mozgcp.net",
-          "count": 6,
-          "uniques": 6
+          "count": 4,
+          "uniques": 4
         },
         {
-          "referrer": "search.brave.com",
+          "referrer": "chatgpt.com",
           "count": 3,
-          "uniques": 1
+          "uniques": 2
         },
         {
           "referrer": "addons.mozilla.org",
@@ -197,6 +202,11 @@
         },
         {
           "referrer": "github.com",
+          "count": 1,
+          "uniques": 1
+        },
+        {
+          "referrer": "perplexity.ai",
           "count": 1,
           "uniques": 1
         }

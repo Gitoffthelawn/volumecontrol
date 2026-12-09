@@ -64,18 +64,14 @@ for (const browser of ['chrome', 'firefox']) {
             assert.equal('scripts' in packageManifest.background, false);
             assert.equal('browser_specific_settings' in packageManifest, false);
             assert.deepEqual(packageManifest.icons, { '128': 'chrome.png' });
-            assert.deepEqual(packageManifest.web_accessible_resources, [{
-                resources: ['true-peak-worklet.js'], matches: ['<all_urls>']
-            }]);
+            assert.equal('web_accessible_resources' in packageManifest, false);
         } else {
             assert.equal('minimum_chrome_version' in packageManifest, false);
             assert.equal('service_worker' in packageManifest.background, false);
             assert.deepEqual(packageManifest.background.scripts, ['shared.js', 'background.js']);
             assert.ok(packageManifest.browser_specific_settings?.gecko);
             assert.deepEqual(packageManifest.icons, { '96': 'ico.svg' });
-            assert.deepEqual(packageManifest.web_accessible_resources, [{
-                resources: ['true-peak-worklet.js'], matches: ['<all_urls>']
-            }]);
+            assert.equal('web_accessible_resources' in packageManifest, false);
         }
     });
 
@@ -86,7 +82,7 @@ for (const browser of ['chrome', 'firefox']) {
             'dist',
             `volume-control-${browser}-v${baseManifest.version}.zip`
         );
-        const expected = [...assets, 'true-peak-worklet.js', 'build-regression.js', 'manifest.json', icon].sort();
+        const expected = [...assets, 'build-regression.js', 'manifest.json', icon].sort();
         assert.deepEqual(listZipEntries(zipPath), expected);
     });
 
@@ -101,14 +97,7 @@ for (const browser of ['chrome', 'firefox']) {
         assert.equal(context.buildRegression.unicode, '× − → café 🎵');
     });
 
-    test(`${browser}: packaged experimental worklet is self-contained`, () => {
-        const code = readFileSync(join(packageDir, 'true-peak-worklet.js'), 'utf8');
-        assert.match(code, /volume-control-true-peak/);
-        assert.match(code, /LookaheadTruePeakLimiter/);
-        assert.doesNotMatch(code, /\bimport\s*\{/);
-        assert.doesNotMatch(code, /\bexport\s+class/);
-        assert.match(code, /limiter-error/);
-    });
+
 
     test(`${browser}: JavaScript is minified without changing source files`, () => {
         for (const name of [...assets.filter(name => name.endsWith('.js')), 'build-regression.js']) {
@@ -1860,7 +1849,7 @@ test('experimental true-peak is off by default and runs only after explicit opt-
     assert.equal(shared.normalizeNormalizerConfig({ experimentalTruePeak: true }).experimentalTruePeak, true);
     const options = readFileSync(join(root, 'options.html'), 'utf8');
     assert.match(options, /id="normalizerTruePeakExperimental"/);
-    assert.match(options, /isolated fallback only/);
+    assert.match(options, /opt-in; isolated fallback route/);
     const src = readFileSync(join(root, 'page-audio-hook.js'), 'utf8');
     assert.doesNotMatch(src, /new AudioWorkletNode\(/, 'MAIN routes must keep compressor behavior');
 });
@@ -2753,18 +2742,21 @@ test('CI requires both Chromium and Firefox runtime smoke tests', () => {
     assert.match(firefox, /Firefox smoke passed/);
 });
 
-test('AMO manual publishing is stable-tag bound and duplicate-safe', () => {
-    const source = readFileSync(join(root, '.github/workflows/publish-firefox.yml'), 'utf8');
-    assert.match(source, /release_tag:/);
-    assert.match(source, /publish:/);
-    assert.match(source, /MANUAL_PUBLISH/);
-    assert.match(source, /refs\/tags\/\$\(\$env:RELEASE_TAG\)/);
+test('AMO publishing is stable-tag bound and duplicate-safe', () => {
+    const source = readFileSync(join(root, '.github/workflows/publish.yml'), 'utf8');
+    assert.doesNotMatch(source, /workflow_dispatch:[\s\S]*?inputs:[\s\S]*?release_tag:/);
+    assert.match(source, /RELEASE_TAG: \$\{\{ github\.event\.release\.tag_name \|\| '' \}\}/);
+    assert.match(source, /\$tag = "V\$\(\$manifest\.version\)"/);
+    assert.match(source, /git fetch --force --depth=1 origin "refs\/tags\/\$tag"/);
+    assert.match(source, /publish_stores:/);
+    assert.match(source, /PUBLISH_STORES/);
+    assert.match(source, /git fetch --force --depth=1 origin "refs\/tags\/\$tag"/);
     assert.match(source, /does not match manifest version/);
     assert.match(source, /filter=all_without_unlisted/);
     assert.match(source, /Expand-Archive/);
     assert.match(source, /VC_EXTENSION_DIR: dist\/smoke\/firefox/);
     assert.match(source, /node scripts\/firefox-extension-smoke\.mjs/);
-    assert.match(source, /Validation-only manual run/);
+    assert.match(source, /needs\.build\.outputs\.publish_stores == 'true'/);
     assert.doesNotMatch(source, /git fetch --force --no-tags --depth=1 origin "\$env:GITHUB_SHA"/);
 });
 
@@ -4534,6 +4526,21 @@ test('MAIN sampler reconciles when an AudioContext resumes without a new play ev
 });
 
 
+test('Chromium probes identify the packaged worker by its runtime manifest', () => {
+    for (const file of ['scripts/chromium-functional-smoke.mjs', 'scripts/chromium-real-sites.mjs']) {
+        const source = readFileSync(join(root, file), 'utf8');
+        assert.match(source, /const extensionTargets = targetInfos\.filter/,
+            file + ' must consider every extension service worker');
+        assert.match(source, /for \(const candidate of extensionTargets\)/,
+            file + ' must not assume the first extension worker is Volume Control');
+        assert.match(source, /chrome\.runtime\.getManifest\(\)/,
+            file + ' must inspect the runtime manifest');
+        assert.match(source, /manifest\?\.name === 'Volume Control'/,
+            file + ' must select only the extension under test');
+    }
+});
+
+
 test('streaming workflow fails closed when required decoded-media coverage disappears', () => {
     const probe = readFileSync(join(root, 'scripts/chromium-real-sites.mjs'), 'utf8');
     const workflow = readFileSync(join(root, '.github/workflows/real-sites.yml'), 'utf8');
@@ -4610,4 +4617,63 @@ test('music normalizer peak protection never adds attenuation and recovers betwe
         assert.ok('desiredGainDb' in diagnostic);
         assert.ok('appliedGainDb' in diagnostic);
     }
+});
+
+test('Tampermonkey drag implementation, published copies, and update revision stay synchronized', () => {
+    const template = readFileSync(join(root, 'tampermonkey/userscript-template.js'), 'utf8');
+    const userscript = readFileSync(join(root, 'tampermonkey/volume-control.user.js'), 'utf8');
+    const websiteCopy = readFileSync(join(root, 'website/public/tampermonkey/volume-control.user.js'), 'utf8');
+    const builder = readFileSync(join(root, 'scripts/build-userscript.mjs'), 'utf8');
+    const manifest = JSON.parse(readFileSync(join(root, 'manifest.json'), 'utf8'));
+    const engine = readFileSync(join(root, 'page-audio-hook.js'), 'utf8');
+
+    const dragSection = source => {
+        const start = source.indexOf('// ---- drag (button)');
+        const end = source.indexOf('// restore position', start);
+        assert.ok(start >= 0 && end > start, 'drag section must have stable boundaries');
+        return source.slice(start, end);
+    };
+
+    assert.equal(dragSection(userscript), dragSection(template),
+        'generated userscript must contain the canonical template drag implementation');
+    assert.equal(websiteCopy, userscript,
+        'the GitHub Pages download must exactly match the canonical userscript');
+
+    const moveStart = userscript.indexOf("window.addEventListener('pointermove'");
+    const moveEnd = userscript.indexOf("window.addEventListener('pointerup'", moveStart);
+    assert.ok(moveStart >= 0 && moveEnd > moveStart);
+    assert.doesNotMatch(userscript.slice(moveStart, moveEnd), /store\.set\(/,
+        'drag movement must not perform persistent storage writes');
+    assert.match(userscript, /store\.set\('vc-btn-pos', \{ right: completed\.right, bottom: completed\.bottom \}\)/,
+        'final drag position must be persisted once at drag completion');
+    assert.match(userscript, /\.vc-tm-dragging \.vc-tm-btn[^']*transition:none;transform:none;/,
+        'hover scaling must be disabled while dragging');
+
+    const revisionMatch = builder.match(/const USERSCRIPT_REVISION = (\d+);/);
+    assert.ok(revisionMatch, 'builder must declare the userscript-only update revision');
+    const publishedVersion = userscript.match(/^\/\/ @version\s+(.+)$/m)?.[1];
+    const generatedVersion = manifest.version + '.' + revisionMatch[1];
+    assert.ok(publishedVersion, 'published userscript must declare an update version');
+    const versionParts = value => String(value).split('.').map(part => Number.parseInt(part, 10));
+    const publishedParts = versionParts(publishedVersion);
+    const generatedParts = versionParts(generatedVersion);
+    let versionOrder = 0;
+    for (let i = 0; i < Math.max(publishedParts.length, generatedParts.length); i++) {
+        const publishedPart = publishedParts[i] || 0;
+        const generatedPart = generatedParts[i] || 0;
+        if (publishedPart !== generatedPart) {
+            versionOrder = publishedPart > generatedPart ? 1 : -1;
+            break;
+        }
+    }
+    assert.ok(versionOrder >= 0,
+        `canonical userscript version (${publishedVersion}) must not be older than the template-generated version (${generatedVersion})`);
+    const embeddedEngineMatch = userscript.match(/var ENGINE_SOURCE = ("(?:\\.|[^"\\])*");/);
+    assert.ok(embeddedEngineMatch, 'generated userscript must contain a serialized audio engine');
+    const embeddedEngine = JSON.parse(embeddedEngineMatch[1]);
+    // Windows checkouts may convert repository LF files to CRLF while the
+    // generated JSON string retains the builder's original line endings.
+    // Compare source content with checkout-only newline conversion removed.
+    assert.equal(embeddedEngine.replace(/\r\n/g, "\n"), engine.replace(/\r\n/g, "\n"),
+        'userscript must embed the exact current page-audio-hook engine');
 });

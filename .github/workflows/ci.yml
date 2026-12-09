@@ -6,6 +6,9 @@ on:
       - master
   pull_request:
   workflow_dispatch:
+  # Recheck browser/runtime compatibility after hosted browser updates.
+  schedule:
+    - cron: "23 7 * * 1"
 
 permissions:
   contents: read
@@ -38,6 +41,12 @@ jobs:
               throw "Could not check out the workflow revision."
           }
 
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
       - name: Show toolchain versions
         shell: pwsh
         run: |
@@ -49,8 +58,32 @@ jobs:
       - name: Install pinned build dependencies
         run: npm ci
 
+      # The committed root userscript is the release-quality canonical artifact.
+      # Keep GitHub Pages in sync with it; do not regenerate/replace it from the
+      # template during CI, which can publish an older or less complete copy.
+      - name: Sync canonical Tampermonkey userscript for regression tests
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $canonical = "tampermonkey/volume-control.user.js"
+          $published = "website/public/tampermonkey/volume-control.user.js"
+          if (-not (Test-Path -LiteralPath $canonical)) {
+              throw "Canonical Tampermonkey userscript is missing: $canonical"
+          }
+          New-Item -ItemType Directory -Path (Split-Path -Parent $published) -Force | Out-Null
+          Copy-Item -LiteralPath $canonical -Destination $published -Force
+          $canonicalHash = (Get-FileHash -LiteralPath $canonical -Algorithm SHA256).Hash
+          $publishedHash = (Get-FileHash -LiteralPath $published -Algorithm SHA256).Hash
+          if ($canonicalHash -ne $publishedHash) {
+              throw "GitHub Pages userscript does not match the canonical Tampermonkey script."
+          }
+          Write-Host "Canonical userscript synchronized ($canonicalHash)."
+
       - name: Run regression tests
         run: npm test
+
+      - name: Simulate Firefox and Chromium EME/DRM playback
+        run: npm run test:eme
 
       - name: Build Firefox and Chrome packages
         shell: powershell
@@ -120,3 +153,75 @@ jobs:
           VC_EXTENSION_DIR: dist/smoke/firefox
         run: node scripts/firefox-extension-smoke.mjs
 
+
+  node-compatibility:
+    name: Node.js ${{ matrix.node-version }} compatibility
+    runs-on: windows-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: [22, 24]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: npm
+
+      - name: Show runtime versions
+        shell: pwsh
+        run: |
+          node --version
+          npm --version
+          $PSVersionTable.PSVersion.ToString()
+
+      - name: Install pinned dependencies
+        run: npm ci
+
+      # Keep the compatibility matrix testing the canonical release-quality
+      # userscript, just like the primary build job.
+      - name: Sync canonical Tampermonkey userscript for regression tests
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $canonical = "tampermonkey/volume-control.user.js"
+          $published = "website/public/tampermonkey/volume-control.user.js"
+          if (-not (Test-Path -LiteralPath $canonical)) {
+              throw "Canonical Tampermonkey userscript is missing: $canonical"
+          }
+          New-Item -ItemType Directory -Path (Split-Path -Parent $published) -Force | Out-Null
+          Copy-Item -LiteralPath $canonical -Destination $published -Force
+          $canonicalHash = (Get-FileHash -LiteralPath $canonical -Algorithm SHA256).Hash
+          $publishedHash = (Get-FileHash -LiteralPath $published -Algorithm SHA256).Hash
+          if ($canonicalHash -ne $publishedHash) {
+              throw "GitHub Pages userscript does not match the canonical Tampermonkey script."
+          }
+          Write-Host "Canonical userscript synchronized ($canonicalHash)."
+
+      - name: Run regression suite
+        run: npm test
+
+      - name: Run EME lifecycle simulations
+        run: npm run test:eme
+
+      - name: Verify package builds on this Node version
+        shell: powershell
+        run: .\scripts\build.ps1
+
+      - name: Verify both browser packages were produced
+        shell: pwsh
+        run: |
+          $manifest = Get-Content -Raw -LiteralPath manifest.json | ConvertFrom-Json
+          foreach ($browser in @("chrome", "firefox")) {
+              $package = Join-Path "dist" ("volume-control-" + $browser + "-v" + $manifest.version + ".zip")
+              if (-not (Test-Path -LiteralPath $package)) {
+                  throw "Missing $browser package: $package"
+              }
+              $item = Get-Item -LiteralPath $package
+              if ($item.Length -lt 1024) { throw "$browser package is unexpectedly small." }
+              Write-Host "$browser package verified: $($item.Length) bytes"
+          }

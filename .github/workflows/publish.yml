@@ -1,0 +1,481 @@
+name: Publish
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      publish_stores:
+        description: "Publish to Firefox AMO and Microsoft Edge Add-ons (each store is validated independently)"
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish-${{ github.event.release.tag_name || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build & Test
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.release.prerelease == false }}
+    runs-on: windows-latest
+    timeout-minutes: 40
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      tag: ${{ steps.meta.outputs.tag }}
+      publish_stores: ${{ steps.meta.outputs.publish_stores }}
+      source_sha: ${{ steps.meta.outputs.source_sha }}
+    env:
+      RELEASE_TAG: ${{ github.event.release.tag_name || '' }}
+      PUBLISH_STORES: ${{ github.event_name == 'release' || inputs.publish_stores }}
+
+    steps:
+      - name: Resolve manifest version and checkout source
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          git init .
+          git remote add origin "https://github.com/$env:GITHUB_REPOSITORY.git"
+
+          $tag = $env:RELEASE_TAG
+          if ([string]::IsNullOrWhiteSpace($tag)) {
+              # Manual runs build the selected branch and derive the stable tag from its manifest.
+              git fetch --force --depth=1 origin "$env:GITHUB_REF"
+              if ($LASTEXITCODE -ne 0) { throw "Could not fetch selected ref '$env:GITHUB_REF'." }
+              git checkout --detach FETCH_HEAD
+              if ($LASTEXITCODE -ne 0) { throw "Could not check out selected ref to read manifest.json." }
+              $manifest = Get-Content -Raw -LiteralPath manifest.json | ConvertFrom-Json
+              if ([string]::IsNullOrWhiteSpace([string]$manifest.version)) { throw "manifest.json has no version." }
+              $tag = "V$($manifest.version)"
+              "RELEASE_TAG=$tag" >> $env:GITHUB_ENV
+          } else {
+              if ($tag -notmatch '^V\d+(?:\.\d+)+$') {
+                  throw "Publishing requires a stable Vx.xx-style tag; got '$tag'."
+              }
+              git fetch --force --depth=1 origin "refs/tags/$tag"
+              if ($LASTEXITCODE -ne 0) { throw "Could not fetch release tag $tag." }
+              git checkout --detach FETCH_HEAD
+              if ($LASTEXITCODE -ne 0) { throw "Could not check out release tag $tag." }
+          }
+
+          if ($tag -notmatch '^V\d+(?:\.\d+)+$') {
+              throw "Publishing requires a stable Vx.xx-style tag; resolved '$tag'."
+          }
+          $manifest = Get-Content -Raw -LiteralPath manifest.json | ConvertFrom-Json
+          $expectedTag = "V$($manifest.version)"
+          if ($tag -ne $expectedTag) {
+              throw "Resolved tag '$tag' does not match checked-out manifest version '$expectedTag'."
+          }
+
+      - name: Install pinned build dependencies
+        run: npm ci
+
+      - name: Validate release tag and publication mode
+        id: meta
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $manifest = Get-Content -Raw -LiteralPath manifest.json | ConvertFrom-Json
+          $expectedTag = "V$($manifest.version)"
+          if ($env:RELEASE_TAG -ne $expectedTag) {
+              throw "Release tag '$($env:RELEASE_TAG)' does not match manifest version '$expectedTag'."
+          }
+          "version=$($manifest.version)" >> $env:GITHUB_OUTPUT
+          "tag=$env:RELEASE_TAG" >> $env:GITHUB_OUTPUT
+          "source_sha=$(git rev-parse HEAD)" >> $env:GITHUB_OUTPUT
+          $publish = $env:PUBLISH_STORES -eq "true"
+          "publish_stores=$($publish.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+
+      - name: Run regression tests
+        run: npm test
+
+      - name: Validate minifier toolchain
+        run: node scripts/minify.mjs --check
+
+      - name: Run Chromium audio-hook smoke test
+        env:
+          REQUIRE_BROWSER_SMOKE: "1"
+        run: node scripts/browser-smoke.mjs
+
+      - name: Run Firefox audio-hook smoke test
+        env:
+          REQUIRE_BROWSER_SMOKE: "1"
+        run: node scripts/firefox-smoke.mjs
+
+      - name: Build Firefox SVG and Chromium PNG packages
+        shell: powershell
+        run: .\scripts\build.ps1
+
+      - name: Validate extracted release packages
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $version = "${{ steps.meta.outputs.version }}"
+          foreach ($browser in @("chrome", "firefox")) {
+              $zip = "dist/volume-control-$browser-v$version.zip"
+              if (-not (Test-Path -LiteralPath $zip)) { throw "Missing $browser package: $zip" }
+              $target = "dist/smoke/$browser"
+              New-Item -ItemType Directory -Path $target -Force | Out-Null
+              Expand-Archive -LiteralPath $zip -DestinationPath $target -Force
+              if (-not (Test-Path -LiteralPath "$target/manifest.json")) { throw "$browser package has no root manifest." }
+              $manifest = Get-Content -Raw -LiteralPath "$target/manifest.json" | ConvertFrom-Json
+              if ([string]$manifest.version -ne $version) { throw "$browser package version mismatch." }
+              if ($browser -eq "firefox" -and -not (Test-Path -LiteralPath "$target/ico.svg")) { throw "Firefox package must contain ico.svg." }
+              if ($browser -eq "chrome" -and -not (Test-Path -LiteralPath "$target/chrome.png")) { throw "Chromium package must contain chrome.png." }
+          }
+
+      - name: Exercise packaged Chromium extension
+        env:
+          VC_EXTENSION_DIR: dist/smoke/chrome
+        run: node scripts/chromium-functional-smoke.mjs
+
+      - name: Temporarily install packaged Firefox extension
+        env:
+          VC_EXTENSION_DIR: dist/smoke/firefox
+        run: node scripts/firefox-extension-smoke.mjs
+
+      - name: Build Tampermonkey userscript
+        run: node scripts/build-userscript.mjs
+
+      - name: Validate and stage Tampermonkey userscript
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $version = "${{ steps.meta.outputs.version }}"
+          $text = Get-Content -Raw -LiteralPath tampermonkey/volume-control.user.js
+          # @version = manifest version + userscript-edition revision
+          # (USERSCRIPT_REVISION in scripts/build-userscript.mjs), so accept
+          # the manifest version with an optional .N revision suffix.
+          if ($text -notmatch (("(?m)^//\s*@version\s+" + [regex]::Escape($version)) + "(\.\d+)?\s*$")) { throw "Userscript @version does not match manifest v$version (+ userscript revision)." }
+          if ($text -match "__ENGINE_SOURCE__|__POPUP_CSS__|__VERSION__") { throw "Userscript contains unsubstituted placeholders." }
+          if (-not $text.Contains("__volumeControlPageAudioHook")) { throw "Userscript does not embed the page-audio-hook engine." }
+          Copy-Item -LiteralPath tampermonkey/volume-control.user.js -Destination dist/volume-control.user.js
+
+      - name: Create source archive and SHA-256 checksums
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $version = "${{ steps.meta.outputs.version }}"
+          git archive --format=zip --output="dist/source-v$version.zip" HEAD
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path "dist/source-v$version.zip")) { throw "Could not create source archive." }
+          $packages = @(Get-ChildItem -LiteralPath dist -Filter '*.zip' | Where-Object { $_.Name -notlike 'SHA256SUMS*' } | Sort-Object Name)
+          if ($packages.Count -ne 3) { throw "Expected Firefox, Chromium, and source ZIPs; found $($packages.Count)." }
+          $lines = foreach ($file in $packages) {
+              $hash = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+              "$hash  $($file.Name)"
+          }
+          $lines | Set-Content -LiteralPath dist/SHA256SUMS.txt -Encoding utf8
+          Copy-Item -LiteralPath manifest.json -Destination dist/manifest.json
+
+      - name: Upload release bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: volume-control-release-bundle
+          path: |
+            dist/volume-control-firefox-v*.zip
+            dist/volume-control-chrome-v*.zip
+            dist/source-v*.zip
+            dist/SHA256SUMS.txt
+            dist/manifest.json
+            dist/volume-control.user.js
+          if-no-files-found: error
+          retention-days: 7
+
+
+  tag:
+    name: Create / Validate Tag
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - name: Create or validate stable tag
+        id: tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.build.outputs.tag }}
+          SOURCE_SHA: ${{ needs.build.outputs.source_sha }}
+          EVENT_NAME: ${{ github.event_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^V[0-9]+([.][0-9]+)+$ ]] || { echo "::error::Invalid stable tag $TAG"; exit 1; }
+          if git ls-remote --exit-code --tags "https://github.com/$GITHUB_REPOSITORY.git" "refs/tags/$TAG" >/dev/null 2>&1; then
+            if [[ "$EVENT_NAME" != "release" ]]; then
+              existing="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq '.object.sha')"
+              [[ "$existing" == "$SOURCE_SHA" ]] || { echo "::error::Tag already exists at another commit; refusing to overwrite."; exit 1; }
+            fi
+          else
+            [[ "$EVENT_NAME" != "release" ]] || { echo "::error::Published release tag $TAG is missing."; exit 1; }
+            gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$SOURCE_SHA"
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+  github_release:
+    name: GitHub Release
+    needs: [build, tag]
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout source for changelog
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.build.outputs.source_sha }}
+          fetch-depth: 1
+      - name: Download release bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: volume-control-release-bundle
+          path: dist
+      - name: Prepare changelog and release notes
+        id: notes
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.tag.outputs.tag }}
+          RELEASE_VERSION: ${{ needs.build.outputs.version }}
+          SOURCE_SHA: ${{ needs.build.outputs.source_sha }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $version = "$env:RELEASE_VERSION"
+          $tag = "$env:RELEASE_TAG"
+          $generated = gh api "repos/$env:GITHUB_REPOSITORY/releases/generate-notes" -f tag_name="$tag" -f target_commitish="$env:SOURCE_SHA"
+          if ($LASTEXITCODE -ne 0) { throw "GitHub release-note generation failed." }
+          $generatedNotes = ($generated | ConvertFrom-Json).body
+          $changelogPath = "CHANGELOG.md"
+          $section = ""
+          if (Test-Path -LiteralPath $changelogPath) {
+              $text = Get-Content -Raw -LiteralPath $changelogPath
+              $lines = $text -split "\r?\n"
+              $start = -1
+              for ($i = 0; $i -lt $lines.Count; $i++) {
+                  if ($lines[$i] -match "^##\s+.*\bV?$([regex]::Escape($version))\b" -and $lines[$i] -notmatch "(?i)unreleased") { $start = $i; break }
+              }
+              if ($start -ge 0) {
+                  $end = $lines.Count
+                  for ($i = $start + 1; $i -lt $lines.Count; $i++) {
+                      if ($lines[$i] -match "^##\s+") { $end = $i; break }
+                  }
+                  $section = ($lines[$start..($end - 1)] -join "`n").Trim()
+              }
+          }
+          if ([string]::IsNullOrWhiteSpace($section)) {
+              $body = "## Changes`n`n$generatedNotes`n`n---`n`nFull history: https://github.com/$env:GITHUB_REPOSITORY/blob/$tag/CHANGELOG.md"
+          } else {
+              $body = "$section`n`n---`n`n## Changes in this release`n`n$generatedNotes"
+          }
+          $body | Set-Content -LiteralPath dist/release-notes.md -Encoding utf8
+
+      - name: Update GitHub release assets and changelog
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.tag.outputs.tag }}
+          SOURCE_SHA: ${{ needs.build.outputs.source_sha }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $tag = "$env:RELEASE_TAG"
+          $version = "${{ needs.build.outputs.version }}"
+          $release = gh release view $tag --repo "$env:GITHUB_REPOSITORY" --json isDraft,isPrerelease
+          if ($LASTEXITCODE -ne 0) {
+              # Manual publishing can create the stable release when the manifest version has not been released yet.
+              gh release create $tag --repo "$env:GITHUB_REPOSITORY" --target "$env:SOURCE_SHA" --title "${tag}: Volume Control" --notes-file dist/release-notes.md
+              if ($LASTEXITCODE -ne 0) { throw "Could not create GitHub Release $tag." }
+          } else {
+              $releaseInfo = $release | ConvertFrom-Json
+              if ($releaseInfo.isDraft -or $releaseInfo.isPrerelease) { throw "Only published stable GitHub releases may be updated by this workflow." }
+              gh release edit $tag --repo "$env:GITHUB_REPOSITORY" --title "${tag}: Volume Control" --notes-file dist/release-notes.md
+              if ($LASTEXITCODE -ne 0) { throw "Could not update GitHub release notes." }
+          }
+          $assets = @(
+              "dist/volume-control-firefox-v$version.zip",
+              "dist/volume-control-chrome-v$version.zip",
+              "dist/source-v$version.zip",
+              "dist/SHA256SUMS.txt",
+              "dist/volume-control.user.js"
+          )
+          gh release upload $tag @assets --repo "$env:GITHUB_REPOSITORY" --clobber
+          if ($LASTEXITCODE -ne 0) { throw "Could not upload all release assets." }
+
+
+  firefox_release:
+    name: Firefox Add-ons
+    needs: [build, tag, github_release]
+    if: ${{ needs.build.outputs.publish_stores == 'true' }}
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
+      AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+    steps:
+      - name: Validate Mozilla credentials
+        shell: pwsh
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:AMO_JWT_ISSUER) -or [string]::IsNullOrWhiteSpace($env:AMO_JWT_SECRET)) { throw "Firefox publication requires AMO_JWT_ISSUER and AMO_JWT_SECRET." }
+      - name: Download release bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: volume-control-release-bundle
+          path: dist
+      - name: Submit Firefox package to Mozilla Add-ons
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $api = "https://addons.mozilla.org/api/v5"
+          $version = "${{ needs.build.outputs.version }}"
+          $manifest = Get-Content -Raw -LiteralPath dist/manifest.json | ConvertFrom-Json
+          $guid = [string]$manifest.browser_specific_settings.gecko.id
+          if ([string]::IsNullOrWhiteSpace($guid)) { throw "Firefox add-on ID missing from manifest.json." }
+          $firefoxZip = Get-Item -LiteralPath "dist/volume-control-firefox-v$version.zip"
+          $sourceZip = Get-Item -LiteralPath "dist/source-v$version.zip"
+          function ConvertTo-Base64Url([byte[]]$Bytes) { [Convert]::ToBase64String($Bytes).TrimEnd('=').Replace('+','-').Replace('/','_') }
+          function New-AmoToken {
+              $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+              $payload = @{ iss=$env:AMO_JWT_ISSUER; jti=[guid]::NewGuid().ToString("N"); iat=$now; exp=$now+60 } | ConvertTo-Json -Compress
+              $header = ConvertTo-Base64Url ([Text.Encoding]::UTF8.GetBytes('{"alg":"HS256","typ":"JWT"}'))
+              $body = ConvertTo-Base64Url ([Text.Encoding]::UTF8.GetBytes($payload))
+              $unsigned = "$header.$body"
+              $hmac = [Security.Cryptography.HMACSHA256]::new([Text.Encoding]::UTF8.GetBytes($env:AMO_JWT_SECRET))
+              try { $signature = ConvertTo-Base64Url ($hmac.ComputeHash([Text.Encoding]::UTF8.GetBytes($unsigned))) } finally { $hmac.Dispose() }
+              "$unsigned.$signature"
+          }
+          function Get-AmoHeaders { @{ Authorization = "JWT $(New-AmoToken)" } }
+          $encodedGuid = [Uri]::EscapeDataString($guid)
+          $url = "$api/addons/addon/$encodedGuid/versions/?filter=all_without_unlisted&page_size=50"
+          while ($url) {
+              $page = Invoke-RestMethod -Method Get -Uri $url -Headers (Get-AmoHeaders)
+              $existing = @($page.results) | Where-Object { [string]$_.version -eq $version } | Select-Object -First 1
+              if ($existing) { Write-Host "AMO already has version $version (status '$($existing.file.status)'); skipping duplicate submission."; exit 0 }
+              $url = [string]$page.next
+          }
+          $upload = Invoke-RestMethod -Method Post -Uri "$api/addons/upload/" -Headers (Get-AmoHeaders) -Form @{ upload=$firefoxZip; channel="listed" }
+          if (-not $upload.uuid) { throw "AMO upload returned no UUID." }
+          $detail = $upload
+          for ($attempt=0; $attempt -lt 60 -and -not $detail.processed; $attempt++) {
+              Start-Sleep -Seconds 5
+              $detail = Invoke-RestMethod -Method Get -Uri "$api/addons/upload/$($upload.uuid)/" -Headers (Get-AmoHeaders)
+          }
+          if (-not $detail.processed) { throw "AMO validation timed out." }
+          if (-not $detail.valid) { throw "AMO validation failed: $($detail.validation | ConvertTo-Json -Depth 20)" }
+          $created = Invoke-RestMethod -Method Post -Uri "$api/addons/addon/$encodedGuid/versions/" -Headers (Get-AmoHeaders) -Form @{ upload=[string]$upload.uuid; license="ISC"; source=$sourceZip }
+          if (-not $created) { throw "AMO did not confirm version creation." }
+          Write-Host "Submitted Firefox v$version to Mozilla Add-ons."
+
+
+  edge_release:
+    name: Microsoft Edge Add-ons
+    needs: [build, tag, github_release]
+    if: ${{ needs.build.outputs.publish_stores == 'true' }}
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      EDGE_CLIENT_ID: ${{ secrets.EDGE_CLIENT_ID }}
+      EDGE_API_KEY: ${{ secrets.EDGE_API_KEY }}
+      EDGE_PRODUCT_ID: ${{ vars.EDGE_PRODUCT_ID }}
+    steps:
+      - name: Validate Edge credentials
+        shell: pwsh
+        run: |
+          $missing = @()
+          foreach ($name in @("EDGE_CLIENT_ID", "EDGE_API_KEY", "EDGE_PRODUCT_ID")) { if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($name))) { $missing += $name } }
+          if ($missing.Count -gt 0) { throw "Edge publication requires $($missing -join ', '). Configure EDGE_PRODUCT_ID as the Partner Center product GUID." }
+          if ($env:EDGE_PRODUCT_ID -notmatch '^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$') { throw "EDGE_PRODUCT_ID must be a GUID, not a short store listing ID." }
+      - name: Download release bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: volume-control-release-bundle
+          path: dist
+      - name: Publish Chromium package to Microsoft Edge Add-ons
+        shell: pwsh
+        env:
+          RELEASE_TAG: ${{ needs.tag.outputs.tag }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $version = "${{ needs.build.outputs.version }}"
+          $productId = $env:EDGE_PRODUCT_ID
+          $headers = @{ Authorization = "ApiKey $env:EDGE_API_KEY"; "X-ClientID" = $env:EDGE_CLIENT_ID }
+          $root = "https://api.addons.microsoftedge.microsoft.com/v1"
+          $zip = Get-Item -LiteralPath "dist/volume-control-chrome-v$version.zip"
+          $uploadUri = "$root/products/$productId/submissions/draft/package"
+          $response = Invoke-WebRequest -Method Put -Uri $uploadUri -Headers $headers -ContentType "application/zip" -InFile $zip.FullName
+          $operationId = [string]$response.Headers["Location"]
+          if ([string]::IsNullOrWhiteSpace($operationId)) { throw "Edge upload response did not include an operation ID in Location." }
+          $operationId = $operationId.TrimEnd('/').Split('/')[-1]
+          $statusUri = "$root/products/$productId/submissions/draft/package/operations/$operationId"
+          $status = $null
+          for ($attempt=0; $attempt -lt 60; $attempt++) {
+              Start-Sleep -Seconds 5
+              $status = Invoke-RestMethod -Method Get -Uri $statusUri -Headers $headers
+              $statusText = ConvertTo-Json -InputObject $status -Compress -Depth 10
+              if ($statusText -match '"status"\s*:\s*"(Failed|Failure|Rejected)"') { throw "Edge package processing failed: $statusText" }
+              if ($statusText -match '"status"\s*:\s*"(Succeeded|Success|Completed)"') { break }
+          }
+          $statusText = ConvertTo-Json -InputObject $status -Compress -Depth 10
+          if ($statusText -notmatch '"status"\s*:\s*"(Succeeded|Success|Completed)"') { throw "Timed out waiting for Edge package processing: $statusText" }
+          $notes = "Volume Control v$version. Full changelog: https://github.com/$env:GITHUB_REPOSITORY/releases/tag/$env:RELEASE_TAG"
+          $body = @{ notes = $notes } | ConvertTo-Json -Compress
+          $published = Invoke-RestMethod -Method Post -Uri "$root/products/$productId/submissions" -Headers ($headers + @{ "Content-Type"="application/json" }) -Body $body
+          $publishOperation = [string]$published.operationId
+          if ([string]::IsNullOrWhiteSpace($publishOperation)) { $publishOperation = [string]$published.id }
+          if ([string]::IsNullOrWhiteSpace($publishOperation)) { throw "Edge publish returned no operation ID: $(ConvertTo-Json $published -Compress -Depth 10)" }
+          $publishStatusUri = "$root/products/$productId/submissions/operations/$publishOperation"
+          $final = $null
+          for ($attempt=0; $attempt -lt 60; $attempt++) {
+              Start-Sleep -Seconds 5
+              $final = Invoke-RestMethod -Method Get -Uri $publishStatusUri -Headers $headers
+              $finalText = ConvertTo-Json -InputObject $final -Compress -Depth 10
+              if ($finalText -match '"status"\s*:\s*"(Failed|Failure|Rejected)"') { throw "Edge publication failed: $finalText" }
+              if ($finalText -match '"status"\s*:\s*"(Succeeded|Success|Completed)"') { break }
+          }
+          $finalText = ConvertTo-Json -InputObject $final -Compress -Depth 10
+          if ($finalText -notmatch '"status"\s*:\s*"(Succeeded|Success|Completed)"') { throw "Timed out waiting for Edge publication: $finalText" }
+          Write-Host "Submitted Chromium v$version to Microsoft Edge Add-ons."
+
+
+  userscript_sync:
+    name: Sync Tampermonkey userscript
+    needs: [build, tag, github_release]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout default branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+
+      - name: Setup Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+
+      - name: Rebuild userscript from current sources
+        run: node scripts/build-userscript.mjs
+
+      - name: Commit updated userscript
+        shell: bash
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git diff --quiet -- tampermonkey website/public/tampermonkey; then
+            echo "Tampermonkey userscript already in sync — nothing to commit."
+            exit 0
+          fi
+          git add tampermonkey/volume-control.user.js website/public/tampermonkey/volume-control.user.js
+          git commit -m "Update Tampermonkey userscript to v$VERSION (release auto-sync)"
+          for attempt in 1 2 3; do
+            if git push; then echo "Pushed userscript sync."; exit 0; fi
+            echo "Push rejected (attempt $attempt) — rebasing and retrying."
+            git pull --rebase origin "${{ github.event.repository.default_branch }}"
+          done
+          echo "::error::Could not push the Tampermonkey userscript sync after 3 attempts."
+          exit 1
+
