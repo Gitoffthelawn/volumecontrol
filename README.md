@@ -44,7 +44,7 @@ Sources live in the [`tampermonkey/`](tampermonkey/) folder at the repository ro
 
 ## 📈 Live usage & repository statistics
 
-[![Volume Control live statistics](docs/stats.svg?v=1797312301639)](https://chaython.github.io/volumecontrol/stats.html)
+[![Volume Control live statistics](docs/stats.svg?v=1797392962925)](https://chaython.github.io/volumecontrol/stats.html)
 
 
 <details>
