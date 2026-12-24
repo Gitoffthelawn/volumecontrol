@@ -1,14 +1,14 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-23T15:53:51.167Z",
+  "generatedAt": "2026-12-24T15:47:32.701Z",
   "repository": "Gitoffthelawn/volumecontrol",
   "firefox": {
     "status": "available",
     "addonName": {
       "en-CA": "Volume Control [Boost volume]"
     },
-    "averageDailyUsers": 82498,
-    "weeklyDownloads": 3317,
+    "averageDailyUsers": 82296,
+    "weeklyDownloads": 3453,
     "rating": 3.8433,
     "url": "https://addons.mozilla.org/en-US/firefox/addon/volume-control-boost-volume/"
   },
